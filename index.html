@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>灰色预测 GM(1,1) 全局交互教学系统</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        MathJax = { tex: { inlineMath: [['$', '$'], ['\\(', '\\)']] } };
+    </script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/styles/vs2015.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/highlight.min.js"></script>
+    <style>
+        body { font-family: -apple-system, "Noto Sans SC", sans-serif; background-color: #f8fafc; }
+        .nav-active { color: #2563eb; border-bottom: 2px solid #2563eb; font-weight: bold; }
+        .step-btn-active { background-color: #2563eb; color: white; }
+        .math-card { border-left: 4px solid #3b82f6; background-color: #f1f5f9; padding: 1rem; border-radius: 0.5rem; margin: 0.5rem 0; }
+        .highlight-box { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; padding: 1rem; border-radius: 0.5rem; }
+        /* 学术表格统一样式 */
+        .academic-table th { background-color: #f1f5f9; color: #475569; font-weight: bold; border-bottom: 2px solid #cbd5e1; padding: 10px; }
+        .academic-table td { border-bottom: 1px solid #e2e8f0; padding: 10px; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <header class="bg-white border-b py-6 text-center shadow-sm">
+        <h1 class="text-3xl font-extrabold text-slate-900 tracking-wide">灰色预测模型 GM(1,1) 全局交互系统</h1>
+        <p class="text-slate-500 mt-2 text-sm italic">基于教材例 6-8：某公路历年平均日交通量预测推导与全局参数联动</p>
+    </header>
+
+    <nav class="bg-white shadow-sm flex justify-center gap-12 text-sm sticky top-0 z-50">
+        <button onclick="switchTab('sandbox')" id="nav-sandbox" class="nav-link nav-active py-4 px-2 flex items-center gap-2"><i class="fa-solid fa-flask"></i> 动态推演沙盒</button>
+        <button onclick="switchTab('steps')" id="nav-steps" class="nav-link py-4 px-2 flex items-center gap-2"><i class="fa-solid fa-list-check"></i> 步骤详解</button>
+        <button onclick="switchTab('code')" id="nav-code" class="nav-link py-4 px-2 flex items-center gap-2"><i class="fa-solid fa-code"></i> 核心算法源码</button>
+        <button onclick="switchTab('analysis')" id="nav-analysis" class="nav-link py-4 px-2 flex items-center gap-2"><i class="fa-solid fa-chart-pie"></i> 全局结果分析</button>
+    </nav>
+
+    <main class="flex-grow p-6 flex justify-center">
+        <div class="max-w-7xl w-full space-y-6">
+
+            <section id="tab-sandbox" class="space-y-4 animate-fadeIn">
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div class="bg-white p-6 rounded-xl shadow-sm border space-y-6">
+                        <h3 class="font-bold border-b pb-2 flex items-center gap-2"><i class="fa-solid fa-sliders text-blue-500"></i> 全局参数控制台</h3>
+                        <div class="space-y-5">
+                            <div>
+                                <label class="text-xs font-bold text-slate-500 flex justify-between"><span>发展系数 $a$</span><span class="text-blue-500">-1.0 ~ 1.0</span></label>
+                                <div class="flex gap-2 items-center mt-1">
+                                    <input type="range" id="slide-a" min="-1.0" max="1.0" step="0.0001" value="-0.1325" class="flex-grow">
+                                    <input type="number" id="num-a" step="0.0001" value="-0.13253" class="w-24 border rounded px-2 py-1 text-sm font-mono bg-blue-50 text-blue-900">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="text-xs font-bold text-slate-500 flex justify-between"><span>灰色作用量 $u$</span><span class="text-blue-500">1000 ~ 15000</span></label>
+                                <div class="flex gap-2 items-center mt-1">
+                                    <input type="range" id="slide-u" min="1000" max="15000" step="1" value="6712" class="flex-grow">
+                                    <input type="number" id="num-u" step="0.001" value="6712.085" class="w-24 border rounded px-2 py-1 text-sm font-mono bg-blue-50 text-blue-900">
+                                </div>
+                            </div>
+                            <div class="p-3 bg-slate-50 border rounded-lg">
+                                <label class="text-xs font-bold text-slate-500 flex justify-between"><span>向未来预测步长 $k$ (年)</span><span class="text-emerald-600 font-bold" id="label-k-val">1 年</span></label>
+                                <div class="flex gap-2 items-center mt-2">
+                                    <input type="range" id="slide-k" min="1" max="10" step="1" value="1" class="flex-grow accent-emerald-500">
+                                    <input type="number" id="num-k" min="1" max="10" step="1" value="1" class="w-16 border rounded px-2 py-1 text-sm font-mono text-center">
+                                </div>
+                            </div>
+                        </div>
+                        <button onclick="resetParams()" class="w-full py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded text-xs font-bold transition-all border border-slate-300"><i class="fa-solid fa-rotate-left mr-1"></i> 还原标准参数 (例6-8)</button>
+                    </div>
+
+                    <div class="lg:col-span-2 bg-white p-6 rounded-xl shadow-sm border flex flex-col">
+                        <h3 class="font-bold border-b pb-2 mb-4 flex justify-between items-center">
+                            <span>时间响应式演化解析</span>
+                            <span class="text-xs text-blue-600 font-normal bg-blue-50 px-2 py-1 rounded border border-blue-100">基于当前控制台参数实时计算</span>
+                        </h3>
+                        <div class="space-y-4 text-sm flex-grow flex flex-col justify-center" id="formula-display">
+                            <div class="p-4 bg-blue-50/50 rounded border border-blue-100">
+                                <span class="text-blue-800 font-bold block mb-2"><i class="fa-solid fa-1 opacity-50 mr-1"></i> 连续时间解 $\hat{x}^{(1)}(t)$</span>
+                                <div id="math-continuous" class="text-center text-base"></div>
+                            </div>
+                            <div class="p-4 bg-indigo-50/50 rounded border border-indigo-100">
+                                <span class="text-indigo-800 font-bold block mb-2"><i class="fa-solid fa-2 opacity-50 mr-1"></i> 离散响应式 $\hat{x}^{(1)}(i+1)$</span>
+                                <div id="math-discrete" class="text-center text-base"></div>
+                            </div>
+                            <div class="p-4 bg-emerald-50 rounded border-2 border-emerald-200 shadow-sm relative overflow-hidden">
+                                <div class="absolute top-0 right-0 bg-emerald-500 text-white text-[10px] px-2 py-1 rounded-bl-lg font-bold">目标输出序列</div>
+                                <span class="text-emerald-800 font-bold block mb-2"><i class="fa-solid fa-3 opacity-50 mr-1"></i> 累减还原预测式 $\hat{x}^{(0)}(i+1)$</span>
+                                <div id="math-restitution" class="text-center text-lg font-bold text-emerald-900"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="bg-white p-4 rounded-xl shadow-sm border h-72">
+                    <canvas id="sandboxChart"></canvas>
+                </div>
+            </section>
+
+            <section id="tab-steps" class="hidden bg-white p-8 rounded-xl shadow-sm border">
+                <div class="flex gap-2 mb-8 border-b pb-4 overflow-x-auto">
+                    <button onclick="showStep(1)" class="step-btn step-btn-active px-4 py-2 rounded text-sm font-bold border transition-all">1. 累加生成</button>
+                    <button onclick="showStep(2)" class="step-btn px-4 py-2 rounded text-sm font-bold border transition-all">2. 构造矩阵</button>
+                    <button onclick="showStep(3)" class="step-btn px-4 py-2 rounded text-sm font-bold border transition-all">3. 参数估计</button>
+                    <button onclick="showStep(4)" class="step-btn px-4 py-2 rounded text-sm font-bold border transition-all">4. 模型建立</button>
+                    <button onclick="showStep(5)" class="step-btn px-4 py-2 rounded text-sm font-bold border transition-all">5. 精度检验</button>
+                </div>
+                <div id="step-content" class="min-h-[400px]">
+                    </div>
+            </section>
+
+            <section id="tab-code" class="hidden bg-[#1e1e1e] p-8 rounded-xl shadow-2xl text-white">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="text-lg font-bold flex items-center gap-2"><i class="fa-brands fa-python text-yellow-400"></i> GM(1,1) Python 底层实现</h3>
+                    <span class="text-xs bg-slate-800 px-3 py-1 rounded border border-slate-700 font-mono">gm11_solver.py</span>
+                </div>
+                <pre class="rounded overflow-hidden text-sm m-0"><code class="language-python">import numpy as np
+
+def gm11_predict(x0, forecast_steps=1):
+    """
+    灰色预测模型 GM(1,1)
+    :param x0: 原始序列 (numpy array)
+    :param forecast_steps: 向未来预测的步数 k
+    """
+    n = len(x0)
+    # 1. 累加生成 (1-AGO)
+    x1 = np.cumsum(x0)
+    
+    # 2. 构造背景值及 B 矩阵、Y 向量
+    z1 = 0.5 * (x1[:-1] + x1[1:])
+    B = np.vstack((-z1, np.ones_like(z1))).T
+    Y = x0[1:].reshape(-1, 1)
+    
+    # 3. 最小二乘法求参数 a, u
+    a, u = np.linalg.inv(B.T @ B) @ B.T @ Y
+    a, u = a[0], u[0]
+    
+    # 4. 时间响应函数
+    def response(k):
+        return (x0[0] - u/a) * np.exp(-a * k) + u/a
+
+    # 5. 累减还原计算
+    pred_x1 = np.array([response(i) for i in range(n + forecast_steps)])
+    pred_x0 = np.concatenate(([x0[0]], np.diff(pred_x1)))
+    
+    return a, u, pred_x0
+
+# ================= 运行例题数据 =================
+traffic_data = np.array([6986, 8013, 9353, 10821, 12304, 13755])
+a, u, results = gm11_predict(traffic_data, forecast_steps=1)
+
+print(f"发展系数 a: {a:.5f}")
+print(f"灰色作用量 u: {u:.3f}")
+print(f"2025年预测值: {results[-1]:.0f} pcu/d")</code></pre>
+            </section>
+
+            <section id="tab-analysis" class="hidden space-y-6">
+                <div class="bg-blue-50 border border-blue-200 text-blue-800 p-3 rounded-lg text-sm flex items-center justify-between">
+                    <span><i class="fa-solid fa-circle-info mr-2"></i><strong>注意：</strong>以下图表与数据均基于您在【推演沙盒】中设置的当前参数动态生成。</span>
+                    <span class="bg-white px-2 py-1 rounded text-xs font-mono font-bold border border-blue-200">a = <span id="ana-tag-a"></span> | u = <span id="ana-tag-u"></span> | k = <span id="ana-tag-k"></span></span>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div class="lg:col-span-2 bg-white p-6 rounded-xl shadow-sm border space-y-4 flex flex-col">
+                        <div class="flex gap-4 border-b">
+                            <button onclick="switchAnalysisChart('compare')" id="ana-btn-compare" class="pb-2 border-b-2 border-blue-500 font-bold text-sm">预测对比曲线</button>
+                            <button onclick="switchAnalysisChart('ago')" id="ana-btn-ago" class="pb-2 border-b-2 border-transparent text-sm text-slate-500">累加生成序列图</button>
+                            <button onclick="switchAnalysisChart('error')" id="ana-btn-error" class="pb-2 border-b-2 border-transparent text-sm text-slate-500">相对残差分析</button>
+                        </div>
+                        <div class="flex-grow w-full min-h-[300px]"><canvas id="analysisChart"></canvas></div>
+                    </div>
+                    
+                    <div class="bg-white p-6 rounded-xl shadow-sm border space-y-4">
+                        <h3 class="font-bold border-b pb-2 flex items-center gap-2 text-slate-800"><i class="fa-solid fa-magnifying-glass-chart"></i> 动态精度评价</h3>
+                        <div class="space-y-3" id="stat-cards">
+                            </div>
+                    </div>
+                </div>
+
+                <div class="bg-white p-6 rounded-xl shadow-sm border overflow-x-auto">
+                    <h3 class="font-bold mb-4 text-slate-800"><i class="fa-solid fa-table"></i> 预测结果数据明细表</h3>
+                    <table class="w-full text-center text-sm academic-table">
+                        <thead>
+                            <tr>
+                                <th>时间节点</th>
+                                <th>属性</th>
+                                <th>原始观测值 $x^{(0)}$</th>
+                                <th>模型预测值 $\hat{x}^{(0)}$</th>
+                                <th>绝对残差</th>
+                                <th>相对残差 $\Delta^{(0)}$</th>
+                            </tr>
+                        </thead>
+                        <tbody id="analysis-table-body">
+                            </tbody>
+                    </table>
+                </div>
+            </section>
+
+        </div>
+    </main>
+
+    <script>
+        // --- 1. 全局数据与状态管理 ---
+        const RAW_DATA = [6986, 8013, 9353, 10821, 12304, 13755];
+        const BASE_YEAR = 2019;
+        const N_HIST = RAW_DATA.length;
+        
+        let globalState = {
+            a: -0.13253,
+            u: 6712.085,
+            k: 1
+        };
+
+        let currentAnalysisView = 'compare'; // 记录图表状态
+
+        // --- 2. 核心数学计算引擎 ---
+        function calculateGM() {
+            const { a, u, k } = globalState;
+            const x0_1 = RAW_DATA[0];
+            let x0_hat = [x0_1];
+            let x1_hat = [x0_1];
+            
+            for (let i = 1; i < N_HIST + k; i++) {
+                let val1 = (x0_1 - u/a) * Math.exp(-a * i) + u/a;
+                x1_hat.push(val1);
+                x0_hat.push(val1 - x1_hat[i-1]);
+            }
+            return { x0_hat, x1_hat };
+        }
+
+        // --- 3. UI 交互与路由逻辑 ---
+        function switchTab(tabId) {
+            document.querySelectorAll('section').forEach(s => s.classList.add('hidden'));
+            document.getElementById(`tab-${tabId}`).classList.remove('hidden');
+            document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('nav-active'));
+            document.getElementById(`nav-${tabId}`).classList.add('nav-active');
+            
+            // 每次进入分析页，强制基于最新全局状态刷新
+            if(tabId === 'analysis') renderAnalysisView(); 
+            if(tabId === 'steps') showStep(1);
+        }
+
+        // --- 4. 沙盒控制面板逻辑 ---
+        const uiElems = {
+            slideA: document.getElementById('slide-a'), numA: document.getElementById('num-a'),
+            slideU: document.getElementById('slide-u'), numU: document.getElementById('num-u'),
+            slideK: document.getElementById('slide-k'), numK: document.getElementById('num-k'),
+            labelK: document.getElementById('label-k-val')
+        };
+
+        function syncParams(source, type) {
+            let val = parseFloat(source.value);
+            if (type === 'a') { globalState.a = val; uiElems.slideA.value = val; uiElems.numA.value = val; }
+            if (type === 'u') { globalState.u = val; uiElems.slideU.value = val; uiElems.numU.value = val; }
+            if (type === 'k') { 
+                val = parseInt(val); 
+                globalState.k = val; 
+                uiElems.slideK.value = val; 
+                uiElems.numK.value = val; 
+                uiElems.labelK.innerText = `${val} 年`;
+            }
+            updateSandboxView();
+        }
+
+        uiElems.slideA.oninput = (e) => syncParams(e.target, 'a');
+        uiElems.numA.onchange = (e) => syncParams(e.target, 'a');
+        uiElems.slideU.oninput = (e) => syncParams(e.target, 'u');
+        uiElems.numU.onchange = (e) => syncParams(e.target, 'u');
+        uiElems.slideK.oninput = (e) => syncParams(e.target, 'k');
+        uiElems.numK.onchange = (e) => syncParams(e.target, 'k');
+
+        function resetParams() {
+            uiElems.numA.value = -0.13253; syncParams(uiElems.numA, 'a');
+            uiElems.numU.value = 6712.085; syncParams(uiElems.numU, 'u');
+            uiElems.numK.value = 1; syncParams(uiElems.numK, 'k');
+        }
+
+        // --- 5. 沙盒渲染更新 ---
+        function updateSandboxView() {
+            const { a, u, k } = globalState;
+            const res = calculateGM();
+            const x0_1 = RAW_DATA[0];
+            const C = x0_1 - u/a;
+
+            // 更新公式
+            document.getElementById('math-continuous').innerHTML = `$$\\hat{x}^{(1)}(t) = \\left(${x0_1} - \\frac{${u.toFixed(2)}}{${a.toFixed(5)}}\\right)e^{-(${a.toFixed(5)})t} + \\frac{${u.toFixed(2)}}{${a.toFixed(5)}}$$`;
+            document.getElementById('math-discrete').innerHTML = `$$\\hat{x}^{(1)}(i+1) = ${C.toFixed(2)} e^{${(-a).toFixed(5)}i} ${u/a >= 0 ? '+' : ''} ${(u/a).toFixed(2)}$$`;
+            document.getElementById('math-restitution').innerHTML = `$$\\hat{x}^{(0)}(i+1) = \\hat{x}^{(1)}(i+1) - \\hat{x}^{(1)}(i)$$`;
+            MathJax.typesetPromise();
+
+            // 生成 X 轴标签
+            let labels = Array.from({length: N_HIST + k}, (_, i) => (BASE_YEAR + i).toString());
+            let originalPadded = [...RAW_DATA];
+            while(originalPadded.length < N_HIST + k) originalPadded.push(null);
+
+            // 更新微观图
+            sandboxChart.data.labels = labels;
+            sandboxChart.data.datasets[0].data = originalPadded;
+            sandboxChart.data.datasets[1].data = res.x0_hat.map(v => Math.round(v));
+            sandboxChart.update();
+        }
+
+        // --- 6. 结果分析渲染 (联动参数) ---
+        function switchAnalysisChart(type) {
+            currentAnalysisView = type;
+            ['compare', 'ago', 'error'].forEach(b => {
+                const el = document.getElementById(`ana-btn-${b}`);
+                el.className = `pb-2 border-b-2 text-sm ${b === type ? 'border-blue-500 font-bold text-blue-600' : 'border-transparent text-slate-500 hover:text-slate-700'}`;
+            });
+            renderAnalysisView();
+        }
+
+        function renderAnalysisView() {
+            const { a, u, k } = globalState;
+            const engine = calculateGM();
+            
+            // 顶栏 Tag 更新
+            document.getElementById('ana-tag-a').innerText = a.toFixed(4);
+            document.getElementById('ana-tag-u').innerText = u.toFixed(1);
+            document.getElementById('ana-tag-k').innerText = k;
+
+            // 计算历史段残差
+            const abs_errors = RAW_DATA.map((v, i) => v - engine.x0_hat[i]);
+            const rel_errors = RAW_DATA.map((v, i) => i === 0 ? 0 : (v - engine.x0_hat[i]) / v);
+            
+            // === 渲染表格 (包含历史与预测) ===
+            const tbody = document.getElementById('analysis-table-body');
+            let rowsHTML = "";
+            for (let i = 0; i < N_HIST + k; i++) {
+                const year = BASE_YEAR + i;
+                const isForecast = i >= N_HIST;
+                const predVal = Math.round(engine.x0_hat[i]);
+                
+                if (!isForecast) {
+                    const absErr = Math.round(abs_errors[i]);
+                    const relErrStr = (rel_errors[i] * 100).toFixed(2) + '%';
+                    rowsHTML += `
+                        <tr class="hover:bg-slate-50">
+                            <td>${year}</td>
+                            <td><span class="text-xs bg-slate-100 text-slate-500 px-2 py-0.5 rounded">历史观测</span></td>
+                            <td class="font-medium text-slate-700">${RAW_DATA[i]}</td>
+                            <td>${predVal}</td>
+                            <td class="${absErr < 0 ? 'text-red-500' : (absErr > 0 ? 'text-green-600' : 'text-slate-400')}">${absErr}</td>
+                            <td class="${Math.abs(rel_errors[i]) > 0.1 ? 'text-red-500 font-bold' : ''}">${relErrStr}</td>
+                        </tr>`;
+                } else {
+                    rowsHTML += `
+                        <tr class="bg-blue-50/50 font-bold border-l-4 border-blue-500">
+                            <td class="text-blue-900">${year}</td>
+                            <td><span class="text-xs bg-blue-600 text-white px-2 py-0.5 rounded">模型预测 (+${(i - N_HIST + 1)})</span></td>
+                            <td class="text-slate-400">-</td>
+                            <td class="text-blue-700 text-lg">${predVal}</td>
+                            <td class="text-slate-400">-</td>
+                            <td class="text-slate-400">-</td>
+                        </tr>`;
+                }
+            }
+            tbody.innerHTML = rowsHTML;
+
+            // === 计算评价指标 (仅基于历史段) ===
+            const validRels = rel_errors.slice(1).map(Math.abs);
+            const avg_rel = validRels.reduce((sum, val) => sum + val, 0) / (N_HIST - 1);
+            const max_rel = Math.max(...validRels);
+            
+            // 方差检验
+            const mean_raw = RAW_DATA.reduce((a,b)=>a+b,0)/N_HIST;
+            const mean_err = abs_errors.reduce((a,b)=>a+b,0)/N_HIST;
+            const S1 = Math.sqrt(RAW_DATA.reduce((sum, v) => sum + Math.pow(v - mean_raw, 2), 0) / N_HIST);
+            const S2 = Math.sqrt(abs_errors.reduce((sum, v) => sum + Math.pow(v - mean_err, 2), 0) / N_HIST);
+            const C = S2 / S1;
+            
+            let grade = (C < 0.35 && max_rel < 0.1) ? "一级 (优秀)" : ((C < 0.5 && max_rel < 0.2) ? "二级 (合格)" : "不合格");
+            let gradeColor = (C < 0.35 && max_rel < 0.1) ? "text-emerald-700" : ((C < 0.5 && max_rel < 0.2) ? "text-amber-600" : "text-red-600");
+            let gradeBg = (C < 0.35 && max_rel < 0.1) ? "bg-emerald-50 border-emerald-200" : ((C < 0.5 && max_rel < 0.2) ? "bg-amber-50 border-amber-200" : "bg-red-50 border-red-200");
+
+            document.getElementById('stat-cards').innerHTML = `
+                <div class="p-4 rounded-lg border bg-slate-50 flex justify-between items-center">
+                    <div><div class="text-xs text-slate-500 font-bold mb-1">平均相对误差</div><div class="text-2xl font-black text-slate-800">${(avg_rel * 100).toFixed(2)}%</div></div>
+                    <i class="fa-solid fa-percent text-slate-300 text-3xl"></i>
+                </div>
+                <div class="p-4 rounded-lg border bg-slate-50 flex justify-between items-center">
+                    <div><div class="text-xs text-slate-500 font-bold mb-1">后验差比 (C)</div><div class="text-2xl font-black text-slate-800">${C.toFixed(4)}</div></div>
+                    <i class="fa-solid fa-divide text-slate-300 text-3xl"></i>
+                </div>
+                <div class="p-4 rounded-lg border ${gradeBg} flex justify-between items-center">
+                    <div><div class="text-xs font-bold mb-1 opacity-70">综合精度等级</div><div class="text-xl font-black ${gradeColor}">${grade}</div></div>
+                    <i class="fa-solid fa-ranking-star ${gradeColor} opacity-50 text-3xl"></i>
+                </div>
+            `;
+
+            // === 图表切换渲染 ===
+            let labelsAll = Array.from({length: N_HIST + k}, (_, i) => (BASE_YEAR + i).toString());
+            let labelsHist = Array.from({length: N_HIST}, (_, i) => (BASE_YEAR + i).toString());
+
+            if(currentAnalysisView === 'compare') {
+                let rawPadded = [...RAW_DATA]; while(rawPadded.length < N_HIST + k) rawPadded.push(null);
+                analysisChart.data.labels = labelsAll;
+                analysisChart.data.datasets = [
+                    { label: '观测历史值', data: rawPadded, borderColor: '#64748b', backgroundColor: '#64748b', type: 'line', pointStyle: 'rect', tension: 0 },
+                    { label: '全局动态拟合预测', data: engine.x0_hat.map(v => Math.round(v)), borderColor: '#2563eb', backgroundColor: 'rgba(37,99,235,0.1)', fill: true, borderDash: [5, 5], tension: 0.2 }
+                ];
+                analysisChart.options.scales.y.title.text = "交通量 (pcu/d)";
+            } 
+            else if(currentAnalysisView === 'ago') {
+                analysisChart.data.labels = labelsAll;
+                analysisChart.data.datasets = [
+                    { label: '生成序列 X(1)', data: engine.x1_hat, borderColor: '#8b5cf6', backgroundColor: 'rgba(139, 92, 246, 0.2)', fill: true, tension: 0.3 }
+                ];
+                analysisChart.options.scales.y.title.text = "累加生成值";
+            } 
+            else {
+                analysisChart.data.labels = labelsHist; // 误差仅针对历史数据
+                analysisChart.data.datasets = [
+                    { label: '相对残差 (%)', data: rel_errors.map(v => v*100), backgroundColor: rel_errors.map(v => Math.abs(v) > 0.1 ? '#ef4444' : '#10b981'), type: 'bar' }
+                ];
+                analysisChart.options.scales.y.title.text = "相对误差百分比";
+            }
+            analysisChart.update();
+        }
+
+        // --- 7. 图表初始化 ---
+        const commonChartOptions = { responsive: true, maintainAspectRatio: false, animation: { duration: 300 }, plugins: { legend: { position: 'top', labels: { usePointStyle: true } } } };
+        
+        const sandboxChart = new Chart(document.getElementById('sandboxChart').getContext('2d'), {
+            type: 'line', data: { labels: [], datasets: [ { label: '真实观测', data: [], borderColor: '#94a3b8', borderWidth: 2 }, { label: '拟合曲线', data: [], borderColor: '#2563eb', borderDash: [4, 4], tension: 0.3 } ] }, options: commonChartOptions
+        });
+
+        const analysisChart = new Chart(document.getElementById('analysisChart').getContext('2d'), {
+            type: 'line', options: { ...commonChartOptions, scales: { y: { title: { display: true, text: '' } } } }
+        });
+
+        // --- 8. 步骤详解数据配置 ---
+        const STEP_DATA = {
+            1: { title: "1. 累加生成 (AGO)", concept: "将不规则的原始序列进行累加, 旨在通过计算削弱原始数据的随机性，使其呈现明显的规律性，通常为指数增长趋势。", points: ["由 $X^{(0)}$ 生成 $X^{(1)}$", "必须保证单调递增性"], math: "x^{(1)}(i) = \\sum_{m=1}^{i} x^{(0)}(m)", demo: "例题 1-AGO: $X^{(1)} = \\{6986, 14999, 24352, \\dots\\}$", tip: "AGO 是灰色系统理论提取序列规律的核心手段。" },
+            2: { title: "2. 构造背景值与矩阵", concept: "构造均值生成序列作为微分方程的背景值，并据此构造矩阵 B 和向量 Y，为参数估计做准备。", points: ["计算紧邻均值 $z^{(1)}$", "构造 $B$ 矩阵", "构造 $Y$ 向量"], math: "B = \\begin{bmatrix} -\\frac{1}{2}(x^{(1)}(1)+x^{(1)}(2)) & 1 \\\\ \\vdots & \\vdots \\end{bmatrix}, Y = \\begin{bmatrix} x^{(0)}(2) \\\\ \\vdots \\end{bmatrix}", demo: "例题 B 第一项: $-\\frac{1}{2}(6986+14999) = -10992.5$", tip: "背景值的构造方式直接决定了后续拟合方程的几何斜率。" },
+            3: { title: "3. 参数估计 (OLS)", concept: "利用最小二乘法估计白化微分方程中的发展系数 $a$ 和灰色作用量 $u$。", points: ["建立矩阵方程 $Y=Ba$", "解算 $\\hat{a} = (B^T B)^{-1} B^T Y$"], math: "\\hat{a} = \\begin{bmatrix} a \\\\ u \\end{bmatrix} = (B^T B)^{-1} B^T Y", demo: "依据例题矩阵计算得: $a = -0.13253, u = 6712.085$", tip: "$a$ 的符号判断了序列总体的增长或衰退趋势。" },
+            4: { title: "4. 模型建立与时间响应", concept: "求解白化微分方程得到时间响应序列，用于向未来时间轴进行数据延展。", points: ["求解 $\\frac{dx^{(1)}}{dt} + ax^{(1)} = u$"], math: "\\hat{x}^{(1)}(i+1) = (x^{(0)}(1) - \\frac{u}{a})e^{-ai} + \\frac{u}{a}", demo: "代入参数: $\\hat{x}^{(1)}(i+1) = 57631.778e^{0.13253i} - 50645.778$", tip: "此步骤计算出的是累加空间的拟合值，不能直接作为预测结果。" },
+            5: { title: "5. 累减还原与检验", concept: "对预测生成的 1-AGO 序列执行逆向操作（累减），得出原始空间的预测值，并进行精度验证。", points: ["累减还原", "计算相对误差", "计算方差比"], math: "\\hat{x}^{(0)}(i+1) = \\hat{x}^{(1)}(i+1) - \\hat{x}^{(1)}(i)", demo: "例题 2025 年流量预测: $15844 (pcu/d)$", tip: "必须检验所有的 $|\\Delta^{(0)}|$ 是否满足工程要求（如 < 0.2）。" }
+        };
+
+        function showStep(idx) {
+            const data = STEP_DATA[idx];
+            document.querySelectorAll('.step-btn').forEach((b, i) => b.classList.toggle('step-btn-active', (i+1) === idx));
+            document.getElementById('step-content').innerHTML = `
+                <div class="space-y-6">
+                    <h2 class="text-xl font-bold text-slate-800 flex items-center gap-2"><span class="bg-blue-600 text-white w-7 h-7 rounded text-sm flex items-center justify-center">${idx}</span> ${data.title}</h2>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                        <div class="space-y-4">
+                            <div><span class="text-xs font-bold text-slate-400">理论概念</span><p class="text-slate-600 text-sm mt-1">${data.concept}</p></div>
+                            <div><span class="text-xs font-bold text-slate-400">核心要点</span><ul class="list-disc list-inside text-sm text-slate-600 mt-1">${data.points.map(p=>`<li>${p}</li>`).join('')}</ul></div>
+                            <div class="highlight-box text-sm"><i class="fa-solid fa-lightbulb"></i> <b>教学提示：</b>${data.tip}</div>
+                        </div>
+                        <div class="space-y-4">
+                            <div><span class="text-xs font-bold text-slate-400">核心公式</span><div class="math-card text-center">$$${data.math}$$</div></div>
+                            <div><span class="text-xs font-bold text-slate-400">例 6-8 计算推演</span><div class="p-3 bg-slate-50 border rounded font-mono text-xs text-slate-600">${data.demo}</div></div>
+                        </div>
+                    </div>
+                </div>`;
+            MathJax.typesetPromise();
+        }
+
+        // 初始化加载
+        window.onload = () => {
+            hljs.highlightAll();
+            updateSandboxView();
+        };
+    </script>
+</body>
+</html>
